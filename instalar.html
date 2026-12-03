@@ -684,7 +684,8 @@ function ritmoTarjeta(t, e) {
   const cur = acumular(e.movsActual, e.actual, d);
   const ya = cur[d - 1], antes = prev[Math.min(d, Lp) - 1], totalAnt = prev[Lp - 1];
   const diasPasados = d, diasQuedan = La - d;
-  const proy = ya + (diasPasados >= 3 ? ya / diasPasados * diasQuedan : antes ? (totalAnt - antes) : 0);
+  const fijo = suma(e.movsActual.filter((m) => m.cuotas)), variable = ya - fijo;
+  const proy = ya + (diasPasados >= 3 ? variable / diasPasados * diasQuedan : antes ? (totalAnt - antes) : 0);
   return { prev, cur, La, Lp, d, ya, antes, totalAnt, proy, pct: antes > 0 ? (ya - antes) / antes : null };
 }
 function textoRitmo(r) {
