@@ -1477,7 +1477,7 @@ function vMovs() {
   const lista = filtrar(S.f), f = S.f;
   const g = suma(lista.filter(cuentaEnGasto)), i = suma(lista.filter((m) => m.tipo === 'ingreso' && m.monto != null));
   let h = '<div class="search"><input id="q" type="search" placeholder="Buscar comercio, categoría o monto" value="' + esc(f.q) + '" aria-label="Buscar"><button class="fbtn" onclick="abrirFiltros()">Filtros' + (nFiltros() ? ' · ' + nFiltros() : '') + '</button><button class="mas" aria-label="Agregar un movimiento" onclick="abrirNuevo()">＋</button></div>';
-  const chips = [f.rango === 'fechas' ? fCorta(f.desde) + ' – ' + fCorta(f.hasta) : NOMBRE_RANGO[f.rango]].concat(f.medios.map((c) => medio(c).nombre), f.tipos.map((t) => TIPOS[t]), f.cats, f.min || f.max ? ['Monto ' + (f.min ? 'desde ' + clp(f.min) : '') + (f.max ? ' hasta ' + clp(f.max) : '')] : []);
+  const chips = [f.rango === 'fechas' ? fCorta(f.desde) + ' – ' + fCorta(f.hasta) : NOMBRE_RANGO[f.rango]].concat(f.medios.map((c) => medio(c).nombre), f.tipos.map((t) => TIPOS[t]), f.cats.map((c) => c || 'Sin categoría'), f.min || f.max ? ['Monto ' + (f.min ? 'desde ' + clp(f.min) : '') + (f.max ? ' hasta ' + clp(f.max) : '')] : []);
   h += '<div class="chips">' + chips.map((c) => '<span class="fchip">' + esc(c) + '</span>').join('') + (nFiltros() ? '<button class="lnk" style="font-size:12px" onclick="limpiarFiltros()">Limpiar</button>' : '') + '</div>';
   h += '<div class="restot num"><span>' + lista.length + ' movimientos</span><span>Gastos <b>' + clp(g) + '</b> · Ingresos <b class="in">+' + clp(i) + '</b></span></div>';
   if (!lista.length) return h + '<div class="vacio"><div class="e">🔎</div><div>No hay movimientos con estos filtros.</div></div>';
@@ -1564,11 +1564,12 @@ function vPresupuesto() {
   const gastos = gastosPeriodo(S.periodo);
   const filas = catsActivas('gasto').map((c) => ({ c, g: suma(gastos.filter((m) => m.categoria === c.nombre)) })).filter((x) => x.c.presupuesto || x.g);
   filas.sort((a, b) => ((b.c.presupuesto ? b.g / b.c.presupuesto : -1) - (a.c.presupuesto ? a.g / a.c.presupuesto : -1)) || b.g - a.g);
-  const tope = filas.reduce((a, x) => a + (x.c.presupuesto || 0), 0), usado = filas.filter((x) => x.c.presupuesto).reduce((a, x) => a + x.g, 0);
+  const sinCat = suma(gastos.filter((m) => !m.categoria || !cat(m.categoria))), sinTope = filas.filter((x) => !x.c.presupuesto).reduce((a, x) => a + x.g, 0);
+  const tope = filas.reduce((a, x) => a + (x.c.presupuesto || 0), 0), usado = suma(gastos);
   let h = segPeriodo();
-  if (tope) h += '<div class="hero num"><span class="muted">Usado de tu presupuesto</span><span class="big" style="font-size:30px">' + clp(usado) + ' <span class="muted" style="font-size:15px;font-weight:400">de ' + clp(tope) + '</span></span><div class="bar"><i style="width:' + Math.min(100, Math.round(usado / tope * 100)) + '%"></i></div></div>';
-  if (!filas.length) return h + '<div class="vacio"><div class="e">🎯</div><div>Aún no hay gastos en este período. Puedes ponerle un tope mensual a cada categoría en Ajustes → Categorías.</div></div>';
-  h += '<div class="bud num">' + filas.map(({ c, g }) => {
+  if (tope) h += '<div class="hero num"><span class="muted">Usado de tu presupuesto</span><span class="big" style="font-size:30px">' + clp(usado) + ' <span class="muted" style="font-size:15px;font-weight:400">de ' + clp(tope) + '</span></span><div class="bar"><i style="width:' + Math.min(100, Math.round(usado / tope * 100)) + '%"></i></div>' + (sinCat || sinTope ? '<span class="muted">Cuenta todo lo que gastaste' + (sinCat ? ', incluidos ' + clp(sinCat) + ' sin categoría' : '') + (sinTope ? (sinCat ? ' y ' : ', incluidos ') + clp(sinTope) + ' en categorías sin tope' : '') + '.</span>' : '') + '</div>';
+  if (!filas.length && !sinCat) return h + '<div class="vacio"><div class="e">🎯</div><div>Aún no hay gastos en este período. Puedes ponerle un tope mensual a cada categoría en Ajustes → Categorías.</div></div>';
+  h += '<div class="bud num">' + (sinCat ? '<button class="brow w" onclick="verSinCategoria()"><span class="bl"><span class="ico sm w">❔</span>Sin categoría</span><span class="v">' + clp(sinCat) + '</span><div class="bar"><i style="width:0%"></i></div><span class="muted">' + gastos.filter((m) => !m.categoria || !cat(m.categoria)).length + ' compras por categorizar</span><span class="lim">Categorizar ›</span></button>' : '') + filas.map(({ c, g }) => {
     const p = c.presupuesto; const r = p ? g / p : 0; const st = !p ? '' : r >= 1 ? 'b' : r >= .8 ? 'w' : 'ok';
     return '<button class="brow ' + st + '" onclick="abrirCategoria(' + js(c.nombre) + ')"><span class="bl"><span class="ico sm ' + st + '">' + esc(c.emoji) + '</span>' + esc(c.nombre) + '</span><span class="v">' + clp(g) + '</span>' +
       '<div class="bar"><i style="width:' + (p ? Math.min(100, Math.round(r * 100)) : 0) + '%"></i></div>' +
@@ -1578,6 +1579,7 @@ function vPresupuesto() {
 }
 
 /* =================== DETALLE DE CATEGORÍA =================== */
+function verSinCategoria() { const l = gastosPeriodo(S.periodo).filter((m) => !m.categoria || !cat(m.categoria)).map((m) => String(m.fecha).slice(0, 10)).sort(); S.f = Object.assign(S.f, { rango: 'fechas', desde: l[0] || fIso(new Date()), hasta: l[l.length - 1] || fIso(new Date()), medios: [], cats: [''], tipos: ['gasto'], q: '' }); ir('movs'); }
 function abrirCategoria(n) { S.categoria = n; S.comparar = ''; S.verTabla = false; ir('categoria'); }
 function serieCat(nombre, meses) { return meses.map((k) => suma(facturables().filter((m) => (m.tipo === 'gasto' || m.tipo === 'ingreso') && m.monto != null && m.categoria === nombre && mesClave(m.fecha) === k))); }
 function vCategoria() {
