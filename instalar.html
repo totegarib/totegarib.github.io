@@ -676,7 +676,7 @@ function ritmoTarjeta(t, e) {
   const hoy = new Date(), hoy0 = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
   const dias = (p) => Math.round((p.fin - p.ini) / 864e5) + 1;
   const idx = (m, p) => Math.round((fObj(String(m.fecha).slice(0, 10)) - p.ini) / 864e5);
-  const acumular = (movs, p, n) => { const a = new Array(n).fill(0); movs.forEach((m) => { const i = idx(m, p); if (i >= 0 && i < n) a[i] += m.monto || 0; }); for (let i = 1; i < n; i++) a[i] += a[i - 1]; return a; };
+  const acumular = (movs, p, n) => { const a = new Array(n).fill(0); movs.forEach((m) => { const i = m.cuotas ? 0 : Math.min(n - 1, idx(m, p)); if (i >= 0) a[i] += m.monto || 0; }); for (let i = 1; i < n; i++) a[i] += a[i - 1]; return a; };
   const Lp = dias(e.anterior), La = dias(e.actual);
   const cargosAnt = facturables().filter((m) => m.medio === t.codigo && cuentaEnGasto(m) && String(m.fecha).slice(0, 10) >= e.anterior.iniS && String(m.fecha).slice(0, 10) <= e.anterior.finS);
   const prev = acumular(cargosAnt, e.anterior, Lp);
