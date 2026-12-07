@@ -233,6 +233,25 @@ nav.tabbar button.a .i{filter:none;opacity:1}
 .tc .cmp .r{grid-column:1/-1;font-size:11px;opacity:.9}
 .ahorro{display:grid;gap:6px}
 .ahorro .bar i.over{background:var(--bad)}
+.lc .diag{stroke:var(--ok);stroke-width:1.6;stroke-dasharray:6 4}
+.lc .topel{stroke:var(--bad);stroke-width:1;opacity:.5}
+.lc .proy{stroke:var(--accent);stroke-width:1.6;stroke-dasharray:3 3;opacity:.8}
+.lc .proy.mal{stroke:var(--bad)}
+.lc .pt.mal{fill:var(--bad)}
+.ahtxt{font-size:14px;font-weight:600}
+.lc.ahg{max-height:300px}
+.leyenda i.ldiag{background:none!important;border-top:2px dashed var(--ok);height:0!important;align-self:center}
+.leyenda i.lproy{background:none!important;border-top:2px dotted var(--accent);height:0!important;align-self:center}
+@media (min-width:900px){
+  #app,nav.tabbar{max-width:1200px}
+  header.topbar,main{padding-left:28px;padding-right:28px}
+  main{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:20px}
+  main>*{grid-column:1/-1;min-width:0}
+  main>.tc,main>.card:not(.ahorro){grid-column:auto}
+  main>.hero{grid-column:1/-1}
+  .hoja{max-width:640px}
+  #toast{bottom:96px}
+}
 .ahorro .kv2{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted);flex-wrap:wrap}
 .leyenda{display:flex;gap:14px;font-size:12px;color:var(--muted);flex-wrap:wrap}
 .leyenda span{display:inline-flex;gap:6px;align-items:center}
@@ -721,6 +740,39 @@ function estadoAhorro() {
   tarjetas().forEach((t) => { const e = estadoTarjeta(t); if (!e) return; const r = ritmoTarjeta(t, e); ya += r.ya; proy += Math.max(r.ya, r.proy); quedanMax = Math.max(quedanMax, e.diasCierre); });
   return { tope, ya, proy, resta: tope - ya, porDia: quedanMax ? Math.max(0, tope - ya) / quedanMax : 0, dias: quedanMax, r: ya / tope };
 }
+/** gráfico del modo ahorro: gasto acumulado de todas las tarjetas contra la diagonal que llega justo al tope al cierre */
+function graficoAhorro(a) {
+  const hoy = new Date(), hoy0 = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
+  const datos = tarjetas().map((t) => { const e = estadoTarjeta(t); return e ? { e, r: ritmoTarjeta(t, e) } : null; }).filter(Boolean);
+  if (!datos.length) return '';
+  const ini = new Date(Math.min(...datos.map((x) => x.e.actual.ini.getTime()))), fin = new Date(Math.max(...datos.map((x) => x.e.actual.fin.getTime())));
+  const N = Math.round((fin - ini) / 864e5) + 1, d = Math.min(N, Math.max(1, Math.round((hoy0 - ini) / 864e5) + 1));
+  const serie = [];
+  for (let i = 0; i < d; i++) { let v = 0; datos.forEach(({ e, r }) => { const k = Math.round((ini.getTime() + i * 864e5 - e.actual.ini.getTime()) / 864e5); if (k >= 0) v += r.cur[Math.min(k, r.cur.length - 1)] || 0; }); serie.push(v); }
+  const ya = serie[d - 1], ideal = a.tope * (d - 1) / Math.max(1, N - 1), proy = Math.max(ya, a.proy);
+  const W = window.innerWidth < 700 ? 340 : 720, x0 = 48, x1 = W - 14, yT = 16, yB = 176;
+  let max = Math.max(a.tope, proy, ya) * 1.08; const paso = Math.pow(10, Math.floor(Math.log10(max)) ) / 2; max = Math.ceil(max / paso) * paso;
+  const X = (i) => x0 + (x1 - x0) * i / Math.max(1, N - 1), Y = (v) => yB - v / max * (yB - yT);
+  const arriba = ya > ideal;
+  let g = '<svg viewBox="0 0 ' + W + ' 200" class="lc ahg" role="img" aria-label="Gasto acumulado de tus tarjetas comparado con el ritmo para no pasar el tope">';
+  [0.25, 0.5, 0.75, 1].map((k) => max * k).forEach((v) => { g += '<line x1="' + x0 + '" x2="' + x1 + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" class="gl"/><text x="' + (x0 - 6) + '" y="' + (Y(v) + 3.5).toFixed(1) + '" class="ax" text-anchor="end">' + clpk(v) + '</text>'; });
+  g += '<line x1="' + x0 + '" x2="' + x1 + '" y1="' + yB + '" y2="' + yB + '" class="gl"/>';
+  g += '<line x1="' + x0 + '" x2="' + x1 + '" y1="' + Y(a.tope).toFixed(1) + '" y2="' + Y(a.tope).toFixed(1) + '" class="topel"/><text x="' + x1 + '" y="' + (Y(a.tope) - 5).toFixed(1) + '" class="ax" text-anchor="end">tope ' + clp(a.tope) + '</text>';
+  g += '<line x1="' + X(0).toFixed(1) + '" y1="' + Y(0).toFixed(1) + '" x2="' + X(N - 1).toFixed(1) + '" y2="' + Y(a.tope).toFixed(1) + '" class="diag"/>';
+  const pts = serie.map((v, i) => X(i).toFixed(1) + ',' + Y(v).toFixed(1));
+  g += '<path d="M' + X(0).toFixed(1) + ',' + yB + ' L' + pts.join(' L') + ' L' + X(d - 1).toFixed(1) + ',' + yB + ' Z" class="ar"/>';
+  g += '<polyline points="' + pts.join(' ') + '" class="ln"/>';
+  if (d < N) g += '<line x1="' + X(d - 1).toFixed(1) + '" y1="' + Y(ya).toFixed(1) + '" x2="' + X(N - 1).toFixed(1) + '" y2="' + Y(proy).toFixed(1) + '" class="proy' + (proy > a.tope ? ' mal' : '') + '"/>';
+  const xd = X(d - 1), izq = xd > x1 - 120;
+  g += '<line x1="' + xd.toFixed(1) + '" x2="' + xd.toFixed(1) + '" y1="' + yT + '" y2="' + yB + '" class="hoy"/>';
+  g += '<circle cx="' + xd.toFixed(1) + '" cy="' + Y(ideal).toFixed(1) + '" r="3.5" class="ptp"/>';
+  g += '<circle cx="' + xd.toFixed(1) + '" cy="' + Y(ya).toFixed(1) + '" r="5.5" class="pt' + (arriba ? ' mal' : '') + '"/><text x="' + (izq ? xd - 9 : xd + 9).toFixed(1) + '" y="' + (Y(ya) + (arriba ? -8 : 16)).toFixed(1) + '" class="vl" text-anchor="' + (izq ? 'end' : 'start') + '">' + clp(ya) + '</text>';
+  g += '<text x="' + x0 + '" y="194" class="ax">' + fDiaMes(ini) + '</text><text x="' + xd.toFixed(1) + '" y="194" class="ax" text-anchor="middle">hoy</text><text x="' + x1 + '" y="194" class="ax" text-anchor="end">' + fDiaMes(fin) + '</text></svg>';
+  const dif = ya - ideal;
+  const txt = Math.abs(dif) < a.tope * 0.01 ? 'Vas justo en la línea para cerrar en el tope.' : (arriba ? '▲ Vas ' + clp(dif) + ' sobre la línea' : '▼ Vas ' + clp(-dif) + ' bajo la línea') + ': a esta altura lo ideal era llevar ' + clp(Math.round(ideal)) + '.';
+  return '<div class="ahtxt" style="color:' + (arriba ? 'var(--bad)' : 'var(--ok)') + '">' + txt + '</div>' + g +
+    '<div class="leyenda"><span><i style="background:var(--accent)"></i>Lo que llevas</span><span><i class="ldiag"></i>Ritmo para llegar justo al tope</span>' + (d < N ? '<span><i class="lproy"></i>Si sigues así</span>' : '') + '</div>';
+}
 function bloqueAhorro() {
   const a = estadoAhorro();
   if (!a) return '<button class="lnk" onclick="abrirTope()">🐷 Ponerle un tope mensual a tus tarjetas ›</button>';
@@ -729,6 +781,7 @@ function bloqueAhorro() {
     '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap"><b style="font-size:24px' + (over ? ';color:var(--bad)' : '') + '">' + clp(a.ya) + '</b><span class="muted">de ' + clp(a.tope) + '</span></div>' +
     '<div class="bar"><i class="' + (over || a.r >= 0.9 ? 'over' : '') + '" style="width:' + Math.min(100, Math.round(a.r * 100)) + '%"></i></div>' +
     '<div class="kv2"><span>' + (over ? 'Te pasaste por ' + clp(-a.resta) : 'Te quedan ' + clp(a.resta) + (a.dias ? ' · unos ' + clp(Math.round(a.porDia)) + ' por día' : '')) + '</span><span' + (proyOver ? ' style="color:var(--bad)"' : '') + '>A este ritmo cierras en ' + clp(Math.round(a.proy)) + '</span></div>' +
+    graficoAhorro(a) +
     '<span class="muted">Suma lo que llevas en los períodos en curso de ' + (tarjetas().length === 2 ? 'ambas tarjetas' : 'tus tarjetas') + '.</span></div>';
 }
 function abrirTope() {
